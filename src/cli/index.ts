@@ -8,6 +8,7 @@ import { registerSearchCommand } from "./search.js";
 import { registerIndexCommand } from "./index-cmd.js";
 import { registerStatusCommand } from "./status.js";
 import { registerMemoryCommand } from "./memory-cmd.js";
+import { registerServeCommand } from "./serve.js";
 
 export function createCli(): Command {
   const program = new Command();
@@ -110,6 +111,7 @@ export function createCli(): Command {
   registerIndexCommand(program, createDeps);
   registerStatusCommand(program, createDeps);
   registerMemoryCommand(program, createDeps);
+  registerServeCommand(program, createDeps);
 
   return program;
 }

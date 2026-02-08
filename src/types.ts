@@ -22,6 +22,7 @@ export type LocalQAConfig = {
     duplicateThreshold: number;
   };
   storage: { dbPath: string };
+  server: { port: number; host: string };
 };
 
 export type DocumentChunk = {

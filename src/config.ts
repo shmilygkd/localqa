@@ -32,6 +32,10 @@ const DEFAULT_CONFIG: LocalQAConfig = {
   storage: {
     dbPath: path.join(CONFIG_DIR, "data", "lancedb"),
   },
+  server: {
+    port: 19820,
+    host: "127.0.0.1",
+  },
 };
 
 export async function loadConfig(): Promise<LocalQAConfig> {
@@ -68,6 +72,7 @@ function mergeConfig(
     search: { ...defaults.search, ...user.search },
     memory: { ...defaults.memory, ...user.memory },
     storage: { ...defaults.storage, ...user.storage },
+    server: { ...defaults.server, ...user.server },
   };
 }
 

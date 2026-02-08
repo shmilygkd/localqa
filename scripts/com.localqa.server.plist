@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.localqa.server</string>
+
+  <!-- Replace these paths with your actual installation paths -->
+  <key>ProgramArguments</key>
+  <array>
+    <string>__TSX_PATH__</string>
+    <string>__ENTRY_PATH__</string>
+    <string>serve</string>
+    <string>--port</string>
+    <string>19820</string>
+    <string>--host</string>
+    <string>127.0.0.1</string>
+  </array>
+
+  <key>WorkingDirectory</key>
+  <string>__WORKING_DIR__</string>
+
+  <!-- Start on login -->
+  <key>RunAtLoad</key>
+  <true/>
+
+  <!-- Restart on crash, but not on manual stop -->
+  <key>KeepAlive</key>
+  <dict>
+    <key>SuccessfulExit</key>
+    <false/>
+  </dict>
+
+  <!-- Log output -->
+  <key>StandardOutPath</key>
+  <string>__HOME__/.localqa/server.log</string>
+  <key>StandardErrorPath</key>
+  <string>__HOME__/.localqa/server.log</string>
+
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin</string>
+  </dict>
+</dict>
+</plist>
