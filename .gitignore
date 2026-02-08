@@ -1,0 +1,32 @@
+# Dependencies
+node_modules/
+pnpm-lock.yaml
+
+# Build output
+dist/
+*.log
+
+# Environment and Config
+.env
+.env.local
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+
+# Project specific - do not upload to GitHub
+CLAUDE.md
+docs/*.md
+
+# Local data (user-specific)
+.localqa/
+
+# Test coverage
+coverage/
+
+# Temporary files
+*.tmp
+*.temp
