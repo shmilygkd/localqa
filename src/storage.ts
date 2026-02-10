@@ -54,38 +54,31 @@ export class Storage {
 
     // -- chunks table --
     if (tables.includes(CHUNKS_TABLE)) {
-      this.chunksTable = await this.db.openTable(CHUNKS_TABLE);
+      const dimOk = await this.checkTableDim(CHUNKS_TABLE);
+      if (dimOk) {
+        this.chunksTable = await this.db.openTable(CHUNKS_TABLE);
+      } else {
+        console.log(`[storage] Dimension mismatch in ${CHUNKS_TABLE}, recreating...`);
+        await this.db.dropTable(CHUNKS_TABLE);
+        this.chunksTable = await this.createChunksTable();
+        this.fileIndex = {};
+      }
     } else {
-      const sentinel = {
-        id: "__schema__",
-        text: "",
-        vector: new Array(this.vectorDim).fill(0),
-        path: "",
-        startLine: 0,
-        endLine: 0,
-        hash: "",
-        createdAt: 0,
-      };
-      this.chunksTable = await this.db.createTable(CHUNKS_TABLE, [sentinel]);
-      await this.chunksTable.delete('id = "__schema__"');
+      this.chunksTable = await this.createChunksTable();
     }
 
     // -- memories table --
     if (tables.includes(MEMORIES_TABLE)) {
-      this.memoriesTable = await this.db.openTable(MEMORIES_TABLE);
+      const dimOk = await this.checkTableDim(MEMORIES_TABLE);
+      if (dimOk) {
+        this.memoriesTable = await this.db.openTable(MEMORIES_TABLE);
+      } else {
+        console.log(`[storage] Dimension mismatch in ${MEMORIES_TABLE}, recreating...`);
+        await this.db.dropTable(MEMORIES_TABLE);
+        this.memoriesTable = await this.createMemoriesTable();
+      }
     } else {
-      const sentinel = {
-        id: "__schema__",
-        text: "",
-        vector: new Array(this.vectorDim).fill(0),
-        importance: 0,
-        category: "other",
-        createdAt: 0,
-      };
-      this.memoriesTable = await this.db.createTable(MEMORIES_TABLE, [
-        sentinel,
-      ]);
-      await this.memoriesTable.delete('id = "__schema__"');
+      this.memoriesTable = await this.createMemoriesTable();
     }
 
     // Load auxiliary files
@@ -93,12 +86,19 @@ export class Storage {
     await this.loadEmbeddingCache();
   }
 
-  /**
-   * Drop and recreate the chunks table (for dimension mismatch / force reindex).
-   */
-  async resetChunksTable(): Promise<void> {
-    await this.ensureInit();
-    await this.db!.dropTable(CHUNKS_TABLE);
+  /** Probe a table's vector dimension by attempting a search. */
+  private async checkTableDim(tableName: string): Promise<boolean> {
+    try {
+      const table = await this.db!.openTable(tableName);
+      const probe = new Array(this.vectorDim).fill(0);
+      await table.vectorSearch(probe).limit(1).toArray();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  private async createChunksTable(): Promise<lancedb.Table> {
     const sentinel = {
       id: "__schema__",
       text: "",
@@ -109,10 +109,43 @@ export class Storage {
       hash: "",
       createdAt: 0,
     };
-    this.chunksTable = await this.db!.createTable(CHUNKS_TABLE, [sentinel]);
-    await this.chunksTable.delete('id = "__schema__"');
+    const table = await this.db!.createTable(CHUNKS_TABLE, [sentinel]);
+    await table.delete('id = "__schema__"');
+    return table;
+  }
+
+  private async createMemoriesTable(): Promise<lancedb.Table> {
+    const sentinel = {
+      id: "__schema__",
+      text: "",
+      vector: new Array(this.vectorDim).fill(0),
+      importance: 0,
+      category: "other",
+      createdAt: 0,
+    };
+    const table = await this.db!.createTable(MEMORIES_TABLE, [sentinel]);
+    await table.delete('id = "__schema__"');
+    return table;
+  }
+
+  /**
+   * Drop and recreate the chunks table (for force reindex).
+   */
+  async resetChunksTable(): Promise<void> {
+    await this.ensureInit();
+    await this.db!.dropTable(CHUNKS_TABLE);
+    this.chunksTable = await this.createChunksTable();
     this.fileIndex = {};
     await this.saveFileIndex();
+  }
+
+  /**
+   * Drop and recreate the memories table (for dimension change).
+   */
+  async resetMemoriesTable(): Promise<void> {
+    await this.ensureInit();
+    await this.db!.dropTable(MEMORIES_TABLE);
+    this.memoriesTable = await this.createMemoriesTable();
   }
 
   // ---------- file index ----------

@@ -1,8 +1,11 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { createRequire } from "node:module";
 import type { DocumentChunk, LocalQAConfig } from "./types.js";
 import { chunkText } from "./utils/chunking.js";
-import { sha256 } from "./utils/hash.js";
+import { sha256, sha256Buffer } from "./utils/hash.js";
+
+const BINARY_EXTENSIONS = new Set([".pdf"]);
 
 const SUPPORTED_EXTENSIONS = new Set([
   ".md",
@@ -67,9 +70,15 @@ const IGNORE_DIRS = new Set([
   "venv",
 ]);
 
-const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5MB
+const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5MB for text files
+const MAX_PDF_SIZE = 50 * 1024 * 1024; // 50MB for PDFs
 const MAX_CONTENT_CHARS = 200_000;
-const MAX_PDF_PAGES = 50;
+const MAX_PDF_PAGES = 500;
+
+function getMaxSize(filePath: string): number {
+  const ext = path.extname(filePath).toLowerCase();
+  return ext === ".pdf" ? MAX_PDF_SIZE : MAX_FILE_SIZE;
+}
 
 /**
  * Recursively discover supported files in a directory.
@@ -113,7 +122,7 @@ export async function readFileContent(
   filePath: string,
 ): Promise<string | null> {
   const stat = await fs.stat(filePath);
-  if (stat.size > MAX_FILE_SIZE) {
+  if (stat.size > getMaxSize(filePath)) {
     return null;
   }
 
@@ -133,8 +142,10 @@ export async function readFileContent(
 async function extractPdfText(filePath: string): Promise<string | null> {
   try {
     const pdfjsLib = await import("pdfjs-dist/legacy/build/pdf.mjs");
+    const require = createRequire(import.meta.url);
+    const cMapUrl = path.join(path.dirname(require.resolve("pdfjs-dist/package.json")), "cmaps") + "/";
     const data = new Uint8Array(await fs.readFile(filePath));
-    const doc = await pdfjsLib.getDocument({ data }).promise;
+    const doc = await pdfjsLib.getDocument({ data, cMapUrl, cMapPacked: true }).promise;
     const pageCount = Math.min(doc.numPages, MAX_PDF_PAGES);
     if (doc.numPages > MAX_PDF_PAGES) {
       console.warn(
@@ -179,23 +190,25 @@ export async function processFile(
   } catch {
     return null;
   }
-  if (stat.size > MAX_FILE_SIZE) {
+  if (stat.size > getMaxSize(filePath)) {
     return null;
   }
 
   const ext = path.extname(filePath).toLowerCase();
   let content: string | null;
-  let rawContent: string | undefined;
+  let contentHash: string;
 
   if (ext === ".pdf") {
     content = await extractPdfText(filePath);
-    // For PDFs, hash the binary content
+    // Hash binary content for PDFs (utf-8 read corrupts binary data)
     try {
-      rawContent = await fs.readFile(filePath, "utf-8");
+      const buf = await fs.readFile(filePath);
+      contentHash = sha256Buffer(buf);
     } catch {
       return null;
     }
   } else {
+    let rawContent: string;
     try {
       rawContent = await fs.readFile(filePath, "utf-8");
     } catch {
@@ -205,13 +218,12 @@ export async function processFile(
       rawContent.length > MAX_CONTENT_CHARS
         ? rawContent.slice(0, MAX_CONTENT_CHARS)
         : rawContent;
+    contentHash = sha256(rawContent);
   }
 
   if (!content || content.trim().length === 0) {
     return null;
   }
-
-  const contentHash = sha256(rawContent ?? content);
   const relPath = path.relative(basePath, filePath).replace(/\\/g, "/");
   const rawChunks = chunkText(content, chunking);
 
@@ -229,14 +241,23 @@ export async function processFile(
 
 /**
  * Get file hash (content-based) and mtime for change detection.
+ * Uses binary read for non-text files (PDF) to produce a stable hash.
  */
 export async function getFileInfo(
   filePath: string,
+  log?: (msg: string) => void,
 ): Promise<{ hash: string; mtimeMs: number } | null> {
   try {
     const stat = await fs.stat(filePath);
-    if (stat.size > MAX_FILE_SIZE) {
+    const maxSize = getMaxSize(filePath);
+    if (stat.size > maxSize) {
+      log?.(`[index] Skipped (${(stat.size / 1024 / 1024).toFixed(1)}MB > ${(maxSize / 1024 / 1024).toFixed(0)}MB limit): ${filePath}`);
       return null;
+    }
+    const ext = path.extname(filePath).toLowerCase();
+    if (BINARY_EXTENSIONS.has(ext)) {
+      const buf = await fs.readFile(filePath);
+      return { hash: sha256Buffer(buf), mtimeMs: stat.mtimeMs };
     }
     const content = await fs.readFile(filePath, "utf-8");
     return { hash: sha256(content), mtimeMs: stat.mtimeMs };

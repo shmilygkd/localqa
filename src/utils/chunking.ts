@@ -8,10 +8,26 @@ export type RawChunk = {
 };
 
 /**
+ * Estimate chars-per-token based on CJK character ratio.
+ * English ≈ 4 chars/token, CJK ≈ 1.5 chars/token (each CJK char is ~2-3 tokens).
+ * Uses a weighted blend based on the CJK ratio of the content.
+ */
+export function estimateCharsPerToken(content: string): number {
+  const CJK_RE = /[\u4e00-\u9fff\u3400-\u4dbf\uf900-\ufaff]/g;
+  const cjkCount = content.match(CJK_RE)?.length ?? 0;
+  const total = content.length;
+  if (total === 0) return 4;
+  const cjkRatio = cjkCount / total;
+  // Blend: pure English=4, pure CJK=1.5
+  return 4 - cjkRatio * 2.5;
+}
+
+/**
  * Split content into chunks by line accumulation.
  * Ported from OpenClaw's chunkMarkdown algorithm.
  *
- * - Accumulates lines until reaching maxChars (tokens * 4)
+ * - Accumulates lines until reaching maxChars (tokens * charsPerToken)
+ * - CJK-aware: detects Chinese content and adjusts chunk size accordingly
  * - Long lines are split at maxChars boundaries
  * - Overlap carried from tail of previous chunk
  */
@@ -24,8 +40,9 @@ export function chunkText(
     return [];
   }
 
-  const maxChars = Math.max(32, chunking.tokens * 4);
-  const overlapChars = Math.max(0, chunking.overlap * 4);
+  const cpt = estimateCharsPerToken(content);
+  const maxChars = Math.max(32, Math.floor(chunking.tokens * cpt));
+  const overlapChars = Math.max(0, Math.floor(chunking.overlap * cpt));
   const chunks: RawChunk[] = [];
 
   let current: Array<{ line: string; lineNo: number }> = [];

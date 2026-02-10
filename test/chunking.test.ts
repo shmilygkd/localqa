@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { chunkText } from "../src/utils/chunking.js";
+import { chunkText, estimateCharsPerToken } from "../src/utils/chunking.js";
 
 describe("chunkText", () => {
   it("returns single empty chunk for empty string", () => {
@@ -71,5 +71,51 @@ describe("chunkText", () => {
     const chunks = chunkText(content, { tokens: 400, overlap: 80 });
     expect(chunks.length).toBeGreaterThan(0);
     expect(chunks[0]!.text).toContain("Line 1");
+  });
+
+  it("produces smaller chunks for CJK content than English of same char length", () => {
+    // Same number of characters, but CJK needs ~2.5x more tokens
+    const cjkContent = "中文内容测试数据用于验证分块算法".repeat(200);
+    const cjkChunks = chunkText(cjkContent, { tokens: 400, overlap: 0 });
+
+    const enContent = "a".repeat(cjkContent.length);
+    const enChunks = chunkText(enContent, { tokens: 400, overlap: 0 });
+
+    // Same char count, but CJK chunks must be shorter → more chunks
+    expect(cjkChunks.length).toBeGreaterThan(enChunks.length);
+  });
+
+  it("keeps CJK chunk text under embedding model limits", () => {
+    // Pure CJK: 400 tokens * ~1.5 chars/token = ~600 chars max per chunk
+    const cjkContent = "这是一段中文测试内容用于验证分块算法的正确性".repeat(50);
+    const chunks = chunkText(cjkContent, { tokens: 400, overlap: 0 });
+    for (const chunk of chunks) {
+      // Each CJK char ≈ 2-3 tokens, so 600 chars ≈ 1200-1800 tokens, safely under 2048
+      expect(chunk.text.length).toBeLessThanOrEqual(650);
+    }
+  });
+});
+
+describe("estimateCharsPerToken", () => {
+  it("returns ~4 for pure English", () => {
+    const cpt = estimateCharsPerToken("Hello world this is English text");
+    expect(cpt).toBeGreaterThan(3.5);
+    expect(cpt).toBeLessThanOrEqual(4);
+  });
+
+  it("returns ~1.5 for pure CJK", () => {
+    const cpt = estimateCharsPerToken("这是纯中文内容没有任何英文字符");
+    expect(cpt).toBeGreaterThan(1.0);
+    expect(cpt).toBeLessThanOrEqual(1.8);
+  });
+
+  it("returns intermediate value for mixed content", () => {
+    const cpt = estimateCharsPerToken("Hello 你好 World 世界 Test 测试");
+    expect(cpt).toBeGreaterThan(1.5);
+    expect(cpt).toBeLessThan(4);
+  });
+
+  it("returns 4 for empty string", () => {
+    expect(estimateCharsPerToken("")).toBe(4);
   });
 });

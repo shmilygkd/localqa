@@ -141,7 +141,7 @@ export async function indexFiles(
   const filesToProcess: string[] = [];
 
   for (const filePath of allFiles) {
-    const info = await getFileInfo(filePath);
+    const info = await getFileInfo(filePath, log);
     if (!info) {
       continue;
     }

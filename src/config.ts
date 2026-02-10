@@ -22,6 +22,7 @@ const DEFAULT_CONFIG: LocalQAConfig = {
     vectorWeight: 0.7,
     textWeight: 0.3,
     maxResults: 10,
+    maxPerFile: 3,
     minScore: 0.1,
   },
   memory: {

@@ -14,6 +14,7 @@ export type LocalQAConfig = {
     vectorWeight: number;
     textWeight: number;
     maxResults: number;
+    maxPerFile: number;
     minScore: number;
   };
   memory: {

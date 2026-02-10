@@ -38,9 +38,8 @@ export async function hybridSearch(
 
   // If no FTS results, use pure vector search
   if (keywordResults.length === 0) {
-    return vectorResults
+    const results = vectorResults
       .filter((r) => r.score >= config.minScore)
-      .slice(0, config.maxResults)
       .map((r) => ({
         path: r.path,
         startLine: r.startLine,
@@ -48,6 +47,7 @@ export async function hybridSearch(
         score: r.score,
         snippet: r.text.slice(0, 200),
       }));
+    return applyPerFileLimit(results, config.maxPerFile, config.maxResults);
   }
 
   // Merge hybrid results
@@ -72,7 +72,28 @@ export async function hybridSearch(
     textWeight: config.textWeight,
   });
 
-  return merged
-    .filter((r) => r.score >= config.minScore)
-    .slice(0, config.maxResults);
+  const filtered = merged.filter((r) => r.score >= config.minScore);
+  return applyPerFileLimit(filtered, config.maxPerFile, config.maxResults);
+}
+
+/**
+ * Limit results per source file to ensure diversity.
+ * Input must already be sorted by score descending.
+ */
+function applyPerFileLimit(
+  results: SearchResult[],
+  maxPerFile: number,
+  maxResults: number,
+): SearchResult[] {
+  if (maxPerFile <= 0) return results.slice(0, maxResults);
+  const counts = new Map<string, number>();
+  const out: SearchResult[] = [];
+  for (const r of results) {
+    const count = counts.get(r.path) ?? 0;
+    if (count >= maxPerFile) continue;
+    counts.set(r.path, count + 1);
+    out.push(r);
+    if (out.length >= maxResults) break;
+  }
+  return out;
 }
