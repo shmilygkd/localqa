@@ -167,62 +167,63 @@ export async function indexFiles(
     );
 
     for (const filePath of batch) {
-      // Determine base path (first matching knowledge base path)
-      const basePath =
-        config.knowledgeBase.paths.find((p) => filePath.startsWith(p)) ??
-        path.dirname(filePath);
+      try {
+        // Determine base path (first matching knowledge base path)
+        const basePath =
+          config.knowledgeBase.paths.find((p) => filePath.startsWith(p)) ??
+          path.dirname(filePath);
 
-      // Delete old chunks if updating
-      const relPath = path.relative(basePath, filePath).replace(/\\/g, "/");
-      await storage.deleteChunksByPath(relPath);
+        // Delete old chunks if updating
+        const relPath = path.relative(basePath, filePath).replace(/\\/g, "/");
+        await storage.deleteChunksByPath(relPath);
 
-      // Process and chunk file
-      const chunks = await processFile(filePath, basePath, config.chunking);
-      if (chunks.length === 0) {
-        continue;
-      }
-
-      // Generate embeddings (use cache when available)
-      const textsToEmbed: string[] = [];
-      const textIndices: number[] = [];
-
-      for (let j = 0; j < chunks.length; j++) {
-        const chunk = chunks[j]!;
-        const cached = storage.getCachedEmbedding(chunk.hash);
-        if (!cached) {
-          textsToEmbed.push(chunk.text);
-          textIndices.push(j);
+        // Process and chunk file (returns chunks + hash + mtime in one read)
+        const result = await processFile(filePath, basePath, config.chunking);
+        if (!result || result.chunks.length === 0) {
+          continue;
         }
-      }
+        const { chunks, contentHash, mtimeMs } = result;
 
-      // Batch embed uncached texts
-      let newEmbeddings: number[][] = [];
-      if (textsToEmbed.length > 0) {
-        newEmbeddings = await lm.embedBatch(textsToEmbed);
-        for (let j = 0; j < newEmbeddings.length; j++) {
-          const chunkIndex = textIndices[j]!;
-          const chunk = chunks[chunkIndex]!;
-          storage.setCachedEmbedding(chunk.hash, newEmbeddings[j]!);
+        // Generate embeddings (use cache when available)
+        const textsToEmbed: string[] = [];
+        const textIndices: number[] = [];
+
+        for (let j = 0; j < chunks.length; j++) {
+          const chunk = chunks[j]!;
+          const cached = storage.getCachedEmbedding(chunk.hash);
+          if (!cached) {
+            textsToEmbed.push(chunk.text);
+            textIndices.push(j);
+          }
         }
-      }
 
-      // Build chunk rows with vectors
-      const chunkRows = chunks.map((chunk) => {
-        const vector = storage.getCachedEmbedding(chunk.hash)!;
-        return { ...chunk, vector };
-      });
+        // Batch embed uncached texts
+        if (textsToEmbed.length > 0) {
+          const newEmbeddings = await lm.embedBatch(textsToEmbed);
+          for (let j = 0; j < newEmbeddings.length; j++) {
+            const chunkIndex = textIndices[j]!;
+            const chunk = chunks[chunkIndex]!;
+            storage.setCachedEmbedding(chunk.hash, newEmbeddings[j]!);
+          }
+        }
 
-      await storage.addChunks(chunkRows);
+        // Build chunk rows with vectors
+        const chunkRows = chunks.map((chunk) => {
+          const vector = storage.getCachedEmbedding(chunk.hash)!;
+          return { ...chunk, vector };
+        });
 
-      // Update file index
-      const info = await getFileInfo(filePath);
-      if (info) {
+        await storage.addChunks(chunkRows);
+
+        // Update file index (using hash/mtime from processFile, no re-read)
         storage.setFileEntry(filePath, {
           path: relPath,
-          hash: info.hash,
-          mtimeMs: info.mtimeMs,
+          hash: contentHash,
+          mtimeMs,
           chunkCount: chunks.length,
         });
+      } catch (err) {
+        log(`[index] Error processing ${filePath}: ${String(err)}`);
       }
     }
   }

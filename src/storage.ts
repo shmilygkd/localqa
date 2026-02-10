@@ -14,6 +14,7 @@ import type {
 
 const CHUNKS_TABLE = "document_chunks";
 const MEMORIES_TABLE = "memories";
+const MAX_EMBEDDING_CACHE_SIZE = 50_000; // evict oldest entries above this
 
 /**
  * LanceDB storage layer for document chunks and memories.
@@ -180,6 +181,14 @@ export class Storage {
 
   setCachedEmbedding(hash: string, vector: number[]): void {
     this.embeddingCache[hash] = vector;
+    // Evict oldest entries if cache grows too large
+    const keys = Object.keys(this.embeddingCache);
+    if (keys.length > MAX_EMBEDDING_CACHE_SIZE) {
+      const toRemove = keys.slice(0, keys.length - MAX_EMBEDDING_CACHE_SIZE);
+      for (const k of toRemove) {
+        delete this.embeddingCache[k];
+      }
+    }
   }
 
   async clearEmbeddingCache(): Promise<void> {
@@ -309,25 +318,26 @@ export class Storage {
     category: MemoryCategory;
   }): Promise<MemoryEntry> {
     await this.ensureInit();
-    const full: MemoryEntry = {
-      id: randomUUID(),
+    const id = randomUUID();
+    const createdAt = Date.now();
+    await this.memoriesTable!.add([
+      {
+        id,
+        text: entry.text,
+        vector: entry.vector,
+        importance: entry.importance,
+        category: entry.category,
+        createdAt,
+      },
+    ]);
+    return {
+      id,
       text: entry.text,
       vector: new Float32Array(entry.vector),
       importance: entry.importance,
       category: entry.category,
-      createdAt: Date.now(),
+      createdAt,
     };
-    await this.memoriesTable!.add([
-      {
-        id: full.id,
-        text: full.text,
-        vector: Array.from(full.vector),
-        importance: full.importance,
-        category: full.category,
-        createdAt: full.createdAt,
-      },
-    ]);
-    return full;
   }
 
   async searchMemories(

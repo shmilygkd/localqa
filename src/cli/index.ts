@@ -8,6 +8,7 @@ import { registerSearchCommand } from "./search.js";
 import { registerIndexCommand } from "./index-cmd.js";
 import { registerStatusCommand } from "./status.js";
 import { registerMemoryCommand } from "./memory-cmd.js";
+import { registerInitCommand } from "./init.js";
 
 export function createCli(): Command {
   const program = new Command();
@@ -105,10 +106,20 @@ export function createCli(): Command {
     return { config, lm, storage, memory };
   };
 
+  // Lightweight factory for commands that don't need LM Studio connection
+  const createLocalDeps = async () => {
+    const config = await loadConfig();
+    // Use a default dim (768) for read-only operations; the actual dim
+    // only matters when writing vectors, and status just reads counts.
+    const storage = new Storage(config.storage.dbPath, 768);
+    return { config, storage };
+  };
+
+  registerInitCommand(program);
   registerChatCommand(program, createDeps);
   registerSearchCommand(program, createDeps);
   registerIndexCommand(program, createDeps);
-  registerStatusCommand(program, createDeps);
+  registerStatusCommand(program, createDeps, createLocalDeps);
   registerMemoryCommand(program, createDeps);
 
   return program;

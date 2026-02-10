@@ -11,15 +11,23 @@ type Deps = {
   memory: Memory;
 };
 
+type LocalDeps = {
+  config: LocalQAConfig;
+  storage: Storage;
+};
+
 export function registerStatusCommand(
   program: Command,
-  createDeps: () => Promise<Deps>,
+  _createDeps: () => Promise<Deps>,
+  createLocalDeps?: () => Promise<LocalDeps>,
 ): void {
   program
     .command("status")
     .description("Show knowledge base statistics")
     .action(async () => {
-      const deps = await createDeps();
+      const deps = createLocalDeps
+        ? await createLocalDeps()
+        : await _createDeps();
 
       const fileIndex = deps.storage.getFileIndex();
       const fileCount = Object.keys(fileIndex).length;

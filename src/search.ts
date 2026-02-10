@@ -20,23 +20,21 @@ export async function hybridSearch(
   const queryVector = await lm.embed(query);
   const limit = config.maxResults * 2; // fetch more for merging
 
-  // Vector search
-  const vectorResults = await storage.vectorSearchChunks(queryVector, limit);
-
-  // FTS search
-  let keywordResults: Array<{
-    id: string;
-    text: string;
-    path: string;
-    startLine: number;
-    endLine: number;
-    rank: number;
-  }> = [];
-
+  // Run vector search and FTS search in parallel
   const ftsQuery = buildFtsQuery(query);
-  if (ftsQuery) {
-    keywordResults = await storage.ftsSearchChunks(ftsQuery, limit);
-  }
+  const [vectorResults, keywordResults] = await Promise.all([
+    storage.vectorSearchChunks(queryVector, limit),
+    ftsQuery
+      ? storage.ftsSearchChunks(ftsQuery, limit)
+      : Promise.resolve([] as Array<{
+          id: string;
+          text: string;
+          path: string;
+          startLine: number;
+          endLine: number;
+          rank: number;
+        }>),
+  ]);
 
   // If no FTS results, use pure vector search
   if (keywordResults.length === 0) {

@@ -69,7 +69,7 @@ const IGNORE_DIRS = new Set([
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5MB
 const MAX_CONTENT_CHARS = 200_000;
-const MAX_PDF_PAGES = 4;
+const MAX_PDF_PAGES = 50;
 
 /**
  * Recursively discover supported files in a directory.
@@ -136,6 +136,11 @@ async function extractPdfText(filePath: string): Promise<string | null> {
     const data = new Uint8Array(await fs.readFile(filePath));
     const doc = await pdfjsLib.getDocument({ data }).promise;
     const pageCount = Math.min(doc.numPages, MAX_PDF_PAGES);
+    if (doc.numPages > MAX_PDF_PAGES) {
+      console.warn(
+        `[pdf] ${filePath}: truncated to ${MAX_PDF_PAGES}/${doc.numPages} pages`,
+      );
+    }
 
     const pages: string[] = [];
     for (let i = 1; i <= pageCount; i++) {
@@ -147,28 +152,70 @@ async function extractPdfText(filePath: string): Promise<string | null> {
       pages.push(text);
     }
     return pages.join("\n\n");
-  } catch {
+  } catch (err) {
+    console.warn(`[pdf] Failed to parse ${filePath}: ${String(err)}`);
     return null;
   }
 }
 
+export type ProcessFileResult = {
+  chunks: DocumentChunk[];
+  contentHash: string;
+  mtimeMs: number;
+};
+
 /**
- * Process a file: read content, chunk it, return document chunks.
+ * Process a file: read content, chunk it, return document chunks + file metadata.
+ * Returns file hash and mtime alongside chunks to avoid re-reading the file.
  */
 export async function processFile(
   filePath: string,
   basePath: string,
   chunking: LocalQAConfig["chunking"],
-): Promise<DocumentChunk[]> {
-  const content = await readFileContent(filePath);
-  if (!content || content.trim().length === 0) {
-    return [];
+): Promise<ProcessFileResult | null> {
+  let stat;
+  try {
+    stat = await fs.stat(filePath);
+  } catch {
+    return null;
+  }
+  if (stat.size > MAX_FILE_SIZE) {
+    return null;
   }
 
+  const ext = path.extname(filePath).toLowerCase();
+  let content: string | null;
+  let rawContent: string | undefined;
+
+  if (ext === ".pdf") {
+    content = await extractPdfText(filePath);
+    // For PDFs, hash the binary content
+    try {
+      rawContent = await fs.readFile(filePath, "utf-8");
+    } catch {
+      return null;
+    }
+  } else {
+    try {
+      rawContent = await fs.readFile(filePath, "utf-8");
+    } catch {
+      return null;
+    }
+    content =
+      rawContent.length > MAX_CONTENT_CHARS
+        ? rawContent.slice(0, MAX_CONTENT_CHARS)
+        : rawContent;
+  }
+
+  if (!content || content.trim().length === 0) {
+    return null;
+  }
+
+  const contentHash = sha256(rawContent ?? content);
   const relPath = path.relative(basePath, filePath).replace(/\\/g, "/");
   const rawChunks = chunkText(content, chunking);
 
-  return rawChunks.map((chunk) => ({
+  const chunks = rawChunks.map((chunk) => ({
     id: sha256(`${relPath}:${chunk.startLine}:${chunk.endLine}:${chunk.hash}`),
     text: chunk.text,
     hash: chunk.hash,
@@ -176,6 +223,8 @@ export async function processFile(
     startLine: chunk.startLine,
     endLine: chunk.endLine,
   }));
+
+  return { chunks, contentHash, mtimeMs: stat.mtimeMs };
 }
 
 /**

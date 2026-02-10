@@ -24,7 +24,12 @@ export function registerSearchCommand(
     .option("--json", "Output as JSON")
     .action(async (query: string, opts: { limit: string; json: boolean }) => {
       const deps = await createDeps();
-      const config = { ...deps.config.search, maxResults: parseInt(opts.limit) };
+      const maxResults = parseInt(opts.limit, 10);
+      if (isNaN(maxResults) || maxResults < 1) {
+        console.error("Invalid --limit value, must be a positive integer.");
+        process.exit(1);
+      }
+      const config = { ...deps.config.search, maxResults };
       const results = await hybridSearch(query, deps.lm, deps.storage, config);
 
       if (results.length === 0) {

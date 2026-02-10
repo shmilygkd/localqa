@@ -82,3 +82,19 @@ export type ChatMessage = {
   role: "system" | "user" | "assistant";
   content: string;
 };
+
+export type Conversation = {
+  id: string;
+  title: string;
+  messages: ChatMessage[];
+  createdAt: number;
+  updatedAt: number;
+};
+
+export const VALID_MEMORY_CATEGORIES: readonly MemoryCategory[] = [
+  "preference",
+  "fact",
+  "decision",
+  "entity",
+  "other",
+] as const;

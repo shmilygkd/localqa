@@ -47,14 +47,21 @@ export class LMClient {
     if (texts.length === 0) {
       return [];
     }
-    const response = await this.client.embeddings.create({
-      model: this.embeddingModel,
-      input: texts,
-      encoding_format: "float",
-    });
-    return response.data
-      .sort((a, b) => a.index - b.index)
-      .map((d) => sanitizeAndNormalize(d.embedding));
+    const BATCH_SIZE = 50;
+    const allResults: number[][] = [];
+    for (let i = 0; i < texts.length; i += BATCH_SIZE) {
+      const batch = texts.slice(i, i + BATCH_SIZE);
+      const response = await this.client.embeddings.create({
+        model: this.embeddingModel,
+        input: batch,
+        encoding_format: "float",
+      });
+      const sorted = response.data
+        .sort((a, b) => a.index - b.index)
+        .map((d) => sanitizeAndNormalize(d.embedding));
+      allResults.push(...sorted);
+    }
+    return allResults;
   }
 
   async chat(

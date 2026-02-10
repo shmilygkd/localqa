@@ -48,7 +48,7 @@ function detectCategory(text: string): MemoryCategory {
   if (/\+\d{10,}|@[\w.-]+\.\w+|is called/i.test(lower)) {
     return "entity";
   }
-  if (/is|are|has|have/i.test(lower)) {
+  if (/\bis\b|\bare\b|\bhas\b|\bhave\b/i.test(lower)) {
     return "fact";
   }
   return "other";
