@@ -9,10 +9,12 @@ LocalQA is a privacy-first, fully local knowledge management system that runs en
 - **🔒 Fully Local**: No cloud APIs, no data leaks - everything runs on your machine
 - **🧠 Hybrid Search**: Combines semantic vector search (70%) with keyword matching (30%) for better accuracy
 - **💬 Conversational Memory**: Automatically captures and recalls relevant conversation context
+- **💾 Session Persistence**: Auto-save and resume chat sessions across restarts
 - **📄 Multi-format Support**: Markdown, PDF, code files, and plain text
 - **⚡ Real-time Sync**: File watcher with automatic incremental indexing
 - **🎯 Smart Chunking**: Intelligent document segmentation with overlap for better context preservation
 - **🔍 CLI Interface**: Simple command-line interface for all operations
+- **🚀 Interactive Setup**: Guided `init` wizard for first-time configuration
 
 ## 🚀 Quick Start
 
@@ -34,14 +36,13 @@ cd localqa
 # Install dependencies
 pnpm install
 
-# Configure LM Studio models
+# Interactive setup (recommended for first-time users)
+npx tsx src/index.ts init
+
+# Or configure manually
 npx tsx src/index.ts config set lmStudio.chatModel google/gemma-3-27b
 npx tsx src/index.ts config set knowledgeBase.paths /path/to/your/documents
-
-# Verify connection
 npx tsx src/index.ts health
-
-# Index your documents
 npx tsx src/index.ts index
 
 # Start chatting!
@@ -53,6 +54,9 @@ npx tsx src/index.ts chat
 ### Basic Commands
 
 ```bash
+# Interactive setup wizard
+npx tsx src/index.ts init
+
 # Health check
 npx tsx src/index.ts health
 
@@ -71,6 +75,12 @@ npx tsx src/index.ts search "your query"
 # Interactive chat with RAG
 npx tsx src/index.ts chat
 
+# Resume last chat session
+npx tsx src/index.ts chat --resume
+
+# Resume a specific session by ID
+npx tsx src/index.ts chat --resume <session-id>
+
 # View statistics
 npx tsx src/index.ts status
 
@@ -79,6 +89,17 @@ npx tsx src/index.ts memory list
 npx tsx src/index.ts memory search "query"
 npx tsx src/index.ts memory forget <id>
 ```
+
+### Chat Commands
+
+Inside the chat REPL, the following slash commands are available:
+
+| Command | Description |
+|---------|-------------|
+| `/quit` or `/exit` | Exit the chat |
+| `/clear` | Clear conversation and start a new session |
+| `/history` | Show current conversation history |
+| `/sessions` | List recently saved sessions |
 
 ### Configuration
 
@@ -141,7 +162,7 @@ User Query
 | File Watching | chokidar | Real-time sync |
 | PDF Parsing | pdfjs-dist | PDF document support |
 | CLI | Commander.js | Command-line interface |
-| Testing | Vitest | Unit tests (42 passing) |
+| Testing | Vitest | Unit tests (54 passing) |
 
 ## 📂 Project Structure
 
@@ -152,6 +173,7 @@ src/
 ├── config.ts             # Configuration management
 ├── lm-client.ts          # LM Studio client (chat + embeddings)
 ├── storage.ts            # LanceDB storage layer
+├── conversation-store.ts # Chat session persistence (JSON files)
 ├── document-processor.ts # File parsing & chunking
 ├── search.ts             # Hybrid search implementation
 ├── rag.ts                # RAG pipeline orchestration
@@ -163,7 +185,8 @@ src/
 │   └── hybrid-merge.ts   # Hybrid search scoring
 └── cli/                  # CLI command implementations
     ├── index.ts
-    ├── chat.ts
+    ├── init.ts           # Interactive setup wizard
+    ├── chat.ts           # Chat REPL with session persistence
     ├── search.ts
     ├── index-cmd.ts
     ├── status.ts
@@ -252,10 +275,11 @@ npx tsx src/index.ts index --force
 
 ## 🗺️ Roadmap
 
+- [x] Persistent chat history with session management
+- [x] Interactive setup wizard (`init` command)
 - [ ] Web UI (optional)
 - [ ] Support for Office documents (Word, Excel, PowerPoint)
 - [ ] OCR for images and scanned PDFs
-- [ ] Persistent chat history with session management
 - [ ] Multi-workspace support
 - [ ] Export/import knowledge base
 - [ ] Advanced search filters (by file type, date, etc.)
